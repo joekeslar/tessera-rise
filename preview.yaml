@@ -1,0 +1,22 @@
+# What tools/preview.py shows (docs/PREVIEW.md). The alarms live in the screen's own text entities, which start empty
+# on the bench: the plugin then saves three sample alarms there (sample(), a bench build only), on the actions below.
+# Both tiles offer the same actions, as the plugin keeps one set. Never put a secret here.
+tiles:
+  - tile: alarm
+    name: Bedroom
+    options: { clock: "12", action_1: script.wake_up_music, action_2: automation.bedroom_sunrise,
+               action_3: script.morning_lights, snooze_helper: input_boolean.alarm_snoozed }
+  - tile: alarm
+    name: 24 hours
+    options: { clock: "24", action_1: script.wake_up_music, action_2: automation.bedroom_sunrise,
+               action_3: script.morning_lights, snooze_helper: input_boolean.alarm_snoozed }
+    sizes: [2x1]
+
+states:
+  script.wake_up_music: { state: "off", attributes: { friendly_name: Wake-up music } }
+  automation.bedroom_sunrise: { state: "on", attributes: { friendly_name: Bedroom sunrise } }
+  input_boolean.alarm_snoozed: { state: "off", attributes: { friendly_name: Alarm snoozed } }
+  script.morning_lights: { state: "off", attributes: { friendly_name: Morning lights } }
+
+cards:
+  - { card: alarms }

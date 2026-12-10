@@ -1,0 +1,70 @@
+# What a screen gets when it takes this plugin. Tessera includes this file from the screen's <name>.plugins.yaml and
+# adds this plugin's components/ folder as an ESPHome external component.
+
+# The alarms, one per slot, kept in the screen's flash so they survive a restart and ring without Home Assistant's
+# help. Each holds one alarm as a line the component writes and reads ("" for an empty slot):
+#   on|HHMM|days|snooze|at ring|name|snooze helper|before minutes|before|on stop  (actions as a:x, s:x, h:x)
+#   e.g.  1|0630|62|9|s:wake_up_music||h:snoozed|20|a:bedroom_sunrise|s:morning_lights   (0.1.x lines end at helper)
+# days is a bit per weekday (bit 0 Sunday ... bit 6 Saturday), 0 for an alarm that rings once. Home Assistant gets
+# them disabled, as configuration: change alarms on the screen, not here.
+text:
+  - { platform: template, id: rise_slot_1, name: "Alarm 1", optimistic: true, restore_value: true, mode: text,
+      max_length: 255, entity_category: config, disabled_by_default: true, icon: "mdi:alarm" }
+  - { platform: template, id: rise_slot_2, name: "Alarm 2", optimistic: true, restore_value: true, mode: text,
+      max_length: 255, entity_category: config, disabled_by_default: true, icon: "mdi:alarm" }
+  - { platform: template, id: rise_slot_3, name: "Alarm 3", optimistic: true, restore_value: true, mode: text,
+      max_length: 255, entity_category: config, disabled_by_default: true, icon: "mdi:alarm" }
+  - { platform: template, id: rise_slot_4, name: "Alarm 4", optimistic: true, restore_value: true, mode: text,
+      max_length: 255, entity_category: config, disabled_by_default: true, icon: "mdi:alarm" }
+  - { platform: template, id: rise_slot_5, name: "Alarm 5", optimistic: true, restore_value: true, mode: text,
+      max_length: 255, entity_category: config, disabled_by_default: true, icon: "mdi:alarm" }
+  - { platform: template, id: rise_slot_6, name: "Alarm 6", optimistic: true, restore_value: true, mode: text,
+      max_length: 255, entity_category: config, disabled_by_default: true, icon: "mdi:alarm" }
+
+# Whether an alarm that goes off shows its popup (and so lights the screen). On by default: a person set the alarm.
+switch:
+  - platform: template
+    id: rise_popup
+    name: "Alarm popup"
+    icon: "mdi:alarm-panel"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+# What the alarm does now, for Home Assistant's automations: idle, waking (its Before action runs), ringing or snoozed.
+text_sensor:
+  - platform: template
+    id: rise_status
+    name: "Alarm status"
+    icon: "mdi:alarm"
+
+# How many times the alarm that rings was snoozed: 0 when it goes off, 1 after the first snooze, and so on; it keeps its
+# count after Stop (for the On stop action) until the next alarm. Sent before an action starts, like the status.
+sensor:
+  - platform: template
+    id: rise_snoozes
+    name: "Alarm snoozes"
+    icon: "mdi:alarm-snooze"
+    accuracy_decimals: 0
+    update_interval: never
+
+# Stop or snooze the alarm that rings from Home Assistant: a phone, a voice assistant, another automation.
+button:
+  - platform: template
+    name: "Stop alarm"
+    icon: "mdi:alarm-off"
+    on_press:
+      - lambda: id(rise_main).stop();
+  - platform: template
+    name: "Snooze alarm"
+    icon: "mdi:alarm-snooze"
+    on_press:
+      - lambda: id(rise_main).snooze();
+
+rise:
+  id: rise_main
+  slots: [rise_slot_1, rise_slot_2, rise_slot_3, rise_slot_4, rise_slot_5,
+          rise_slot_6]
+  popup: rise_popup
+  status: rise_status
+  snoozes: rise_snoozes

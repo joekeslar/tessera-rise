@@ -1,0 +1,65 @@
+# Rise: alarms kept on the screen itself and rung on its own clock, in Home Assistant's time zone. A tile shows
+# the next alarm and, while one rings, a Snooze and a Stop key; a card lists, adds, changes and deletes the alarms; a
+# popup lights the screen when one goes off. What an alarm does in the house is up to three Home Assistant actions
+# (Before it rings, At ring, On stop), each an automation, a script or a helper the person offered in the tile's
+# inspector (docs/MANIFEST.md has every field).
+id: rise
+version: 0.5.0
+# 0.12 a card's on_tap, 0.15 options of kind entity, 0.18 the popup.
+api: "0.18"
+icon: alarm
+maintainer: joekeslar
+license: MIT
+stage: beta
+topics: [time]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 28
+
+permissions:
+  # Before, At ring, On stop: trigger an automation, run a script or turn a helper on. Stop and snooze: stop the
+  # automation's run (turned off with stop_actions, and on again two seconds later), stop the script, turn the helper
+  # off; a snooze helper is turned on while an alarm is snoozed.
+  home_assistant_actions: [automation.trigger, automation.turn_off, automation.turn_on, script.turn_on, script.turn_off,
+                           input_boolean.turn_on, input_boolean.turn_off]
+
+tiles:
+  - id: alarm
+    name: tile_name
+    icon: alarm
+    sizes: { min: 1x1, max: 2x2 }
+    # Twelve LVGL objects (three lines, two digit groups, two dots, two keys and their words, an icon) and the members
+    # (six action ids of 64 bytes).
+    memory: 1550
+    example: tile_example
+    options:
+      - id: clock
+        kind: choice
+        label: clock
+        hint: clock_hint
+        default: screen
+        choices:
+          - { value: screen, label: clock_screen }
+          - { value: "12", label: clock_12 }
+          - { value: "24", label: clock_24 }
+      # What an alarm may do: up to six automations, scripts or helpers; each alarm picks up to three on the screen.
+      - { id: action_1, kind: entity, domains: [automation, script, input_boolean], label: action_1, hint: action_hint }
+      - { id: action_2, kind: entity, domains: [automation, script, input_boolean], label: action_2 }
+      - { id: action_3, kind: entity, domains: [automation, script, input_boolean], label: action_3 }
+      - { id: action_4, kind: entity, domains: [automation, script, input_boolean], label: action_4 }
+      - { id: action_5, kind: entity, domains: [automation, script, input_boolean], label: action_5 }
+      - { id: action_6, kind: entity, domains: [automation, script, input_boolean], label: action_6 }
+      - { id: snooze_helper, kind: entity, domains: [input_boolean], label: snooze_helper, hint: snooze_helper_hint }
+
+cards:
+  - { id: alarms, name: card_name }
+
+bar_items:
+  - { id: next, label: bar_next, icon: alarm, example: bar_example }
+
+# The entities of plugin.yaml a person changes or presses, also in the plugin's details on the screen's Plugins tab.
+settings:
+  - { key: alarm_popup, label: setting_popup, hint: setting_popup_hint }
+  - { key: stop_alarm, label: setting_stop, hint: setting_stop_hint, status: alarm_status }
+  - { key: snooze_alarm, label: setting_snooze, hint: setting_snooze_hint, status: alarm_status }
