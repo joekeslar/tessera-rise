@@ -8,7 +8,7 @@ git clone https://github.com/MaxGramser/tessera-plugins ../tessera-plugins
 ```
 
 - The rules and the order to read the docs in: `../tessera-plugins/AGENTS.md`.
-- Check the plugin, after every change: `python3 ../tessera-plugins/tools/check.py .` (must print `rise: ok`).
+- Check the plugin, after every change: `python3 ../tessera-plugins/tools/check.py .` (must print `<folder>: ok`, which is `: ok` when given `.`).
 - See what it draws on every kind of screen, after every change to its C++, its manifest or `preview.yaml`:
   `python3 ../tessera-plugins/tools/preview.py . --strict` (`--setup` once first; `../tessera-plugins/docs/PREVIEW.md`).
   The first build of each screen takes minutes. Read the findings it prints, `.preview/summary.json` and the pictures in
