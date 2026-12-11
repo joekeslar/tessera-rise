@@ -163,3 +163,5 @@ The screen adds these entities to its device:
 - Alarms saved by version 0.1 keep their action as their At ring action.
 - If another alarm rings while one is still running, the first one ends (its On stop action starts) and the new one
   takes over.
+- Tried on: a real Waveshare 7-inch (ESP32-S3-Touch-LCD-7B), and the bench pictures of the CYD, the Guition 4-inch
+  square, the Waveshare 4.3-inch portrait and the 10-inch JC8012P4A1.
