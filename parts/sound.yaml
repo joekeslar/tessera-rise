@@ -1,0 +1,5 @@
+# The alarm tones, on a screen with a speaker (the feature speaker, ts_speaker): each alarm can ring with a tone of its
+# own, louder than the screen's volume, and still rings out loud when Home Assistant is away. The app builds this part
+# only where the screen has a speaker; it adds the speaker to the plugin's component of plugin.yaml.
+rise:
+  speaker: ts_speaker

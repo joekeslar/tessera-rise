@@ -50,6 +50,10 @@
     "before": "Before",
     "at_ring": "At ring",
     "on_stop": "On stop",
+    "sound": "Sound",
+    "tone_1": "Beeps",
+    "tone_2": "Chime",
+    "tone_3": "Gentle",
     "n_actions": "{n} actions",
     "done": "Done",
     "too_long": "Too long to save",
@@ -94,6 +98,8 @@
     "setting_stop": "Stop alarm",
     "setting_stop_hint": "Stops the alarm that rings, is snoozed or has started early.",
     "setting_snooze": "Snooze alarm",
-    "setting_snooze_hint": "Snoozes the alarm that rings."
+    "setting_snooze_hint": "Snoozes the alarm that rings.",
+    "part_sound": "Alarm sound",
+    "part_sound_hint": "Alarms ring with a tone on the screen's speaker, louder than its volume, even when Home Assistant is away."
   }
 }

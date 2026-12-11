@@ -23,6 +23,13 @@ static constexpr uint32_t START_AFTER_MS = 500;
 static constexpr uint32_t KEPT_KEY = 0x41434B31;
 // How long the popup's icon pulses: the glass draws a moving part again in every frame, so it stops while it rings on.
 static constexpr int PULSE_SECONDS = 30;
+// The alarm tones: how often each one sounds (its gap is silence the player adds), and how loud. The volume starts at
+// VOLUME_FIRST and goes up by VOLUME_STEP every STEP_SECONDS to VOLUME_TOP (never quieter than the screen: Tessera's
+// rule). The tone goes quiet after QUIET_SECONDS while the ring goes on; an alarm without a tone whose At ring action
+// could not reach Home Assistant for FALLBACK_SECONDS rings with the first tone.
+static constexpr uint32_t TONE_SPAN_MS[TONES] = {1000, 2000, 1500};
+static constexpr float VOLUME_FIRST = 0.4f, VOLUME_STEP = 0.1f, VOLUME_TOP = 0.9f;
+static constexpr uint32_t STEP_SECONDS = 15, QUIET_SECONDS = 15 * 60, FALLBACK_SECONDS = 30;
 // The week as the screen shows it, Monday first: weekday numbers of tessera::LocalTime (1 Sunday ... 7 Saturday).
 static constexpr int WEEK[7] = {2, 3, 4, 5, 6, 7, 1};
 
@@ -403,8 +410,8 @@ class AlarmsCard : public tessera::Card {
   enum Row : uint8_t { EMPTY, ALARM, ADD, PAGER };
   // The list; one alarm; its three actions (a second view of the editor: seven rows do not fit a small screen).
   enum View : uint8_t { LIST, EDIT, ACTIONS };
-  // The rows of the actions view.
-  enum Act : uint8_t { BEFORE, LEAD, RING, AFTER, ACTS };
+  // The rows of the actions view; SOUND only on a screen with the part sound (acts_).
+  enum Act : uint8_t { BEFORE, LEAD, RING, AFTER, SOUND, ACTS };
 
   // ---- The list ----
   void make_list() {
@@ -478,6 +485,7 @@ class AlarmsCard : public tessera::Card {
         std::string sub = plugin_->repeat_text(a.days);
         if (a.name[0]) sub += std::string(" · ") + a.name;
         if (a.lead && a.before[0]) sub += std::string(" · ") + tessera::format(plugin_->text("early"), a.lead);
+        if (plugin_->has_sound() && a.sound) sub += std::string(" · ") + tone_word(a.sound);   // last: cut first
         ui::set_text(sub_[r], sub);
         ui::set_color(sub_[r], theme::MUTED);
         lv_obj_set_size(sub_[r], text_w, bh);
@@ -652,15 +660,17 @@ class AlarmsCard : public tessera::Card {
   // The actions view: a line that says whose actions they are, a row each, and Done.
   void make_actions() {
     acting_ = true;   // the parts below belong to this view
+    acts_ = plugin_->has_sound() ? ACTS : SOUND;
     const int small = ui::px(4), bl = ui::line_height(Font::BODY_LARGE), bh = ui::line_height(Font::BODY);
-    act_h_ = std::max(bl + ui::px(4), std::min(key_h_, (height_ - bh - small - gap_ * 4) / 5));
+    act_h_ = std::max(bl + ui::px(4), std::min(key_h_, (height_ - bh - small - gap_ * acts_) / (acts_ + 1)));
     act_head_ = edit_label(Font::BODY, theme::MUTED, 0, 0, width_, bh);
-    static const char *const WORDS[ACTS] = {"before", "start_early", "at_ring", "on_stop"};
+    static const char *const WORDS[ACTS] = {"before", "start_early", "at_ring", "on_stop", "sound"};
     int ww = 0;
-    for (const char *w : WORDS) ww = std::max(ww, ui::text_width(plugin_->text(w), Font::BODY_LARGE) + ui::px(2));
+    for (int i = 0; i < acts_; ++i)
+      ww = std::max(ww, ui::text_width(plugin_->text(WORDS[i]), Font::BODY_LARGE) + ui::px(2));
     act_x_ = ww + gap_;
     const int right = width_ - act_h_, minus = right - value_w_ - act_h_;
-    for (int i = 0; i < ACTS; ++i) {
+    for (int i = 0; i < acts_; ++i) {
       const int y = bh + small + i * (act_h_ + gap_);
       act_y_[i] = y;
       act_word_[i] = edit_label(Font::BODY_LARGE, theme::INK, 0, y + (act_h_ - bl) / 2, ww, bl);
@@ -673,7 +683,7 @@ class AlarmsCard : public tessera::Card {
       act_value_[i] = edit_label(Font::BODY_LARGE, theme::INK, left + act_h_, y + (act_h_ - bl) / 2,
                                  std::max(1, right - left - act_h_), bl);
     }
-    done_y_ = bh + small + ACTS * (act_h_ + gap_);
+    done_y_ = bh + small + acts_ * (act_h_ + gap_);
     done_ = edit_block(theme::ACCENT, 0, done_y_, width_, act_h_);
     done_word_ = key_word(done_, Font::BODY_LARGE, theme::ON_ACCENT);
     place_key(done_, done_word_, 0, done_y_, width_, act_h_);
@@ -720,6 +730,7 @@ class AlarmsCard : public tessera::Card {
       draft_.used = true;
       for (int i = 0; i < MAX_TARGETS; ++i)   // a new alarm starts with the first action at its ring
         if (plugin_->target(i).entity[0]) { pick(draft_.target, i); break; }
+      if (plugin_->has_sound()) draft_.sound = 1;   // and, with a speaker, the first tone
     }
     for (int r = 0; r < rows_; ++r)
       for (lv_obj_t *part : {line_[r], time_[r], sub_[r], track_[r], knob_[r]}) shown(part, false);
@@ -751,6 +762,14 @@ class AlarmsCard : public tessera::Card {
   char *field(int row) { return row == BEFORE ? draft_.before : row == RING ? draft_.target : draft_.after; }
 
   void pick(char *to, int target) { copy(to, 64, target < 0 ? "" : plugin_->target(target).entity); }
+
+  // A tone's name: "Beeps", "Chime", "Gentle"; None for 0.
+  std::string tone_word(int tone) const {
+    if (tone < 1 || tone > TONES) return plugin_->text("none");
+    char key[8];
+    snprintf(key, sizeof(key), "tone_%d", tone);
+    return plugin_->text(key);
+  }
 
   // The choices of an action: none, the targets the tile offers, and the alarm's own when the tile offers it no more.
   int choices(int *list) const {
@@ -821,12 +840,14 @@ class AlarmsCard : public tessera::Card {
     ui::set_text(act_head_, plugin_->text("actions") + std::string(" · ") +
                                 plugin_->time_text(draft_.hour, draft_.minute, h24_));
     ui::set_color(act_head_, theme::MUTED);
-    for (int i = 0; i < ACTS; ++i) {
+    for (int i = 0; i < acts_; ++i) {
       // Without a Before action there is nothing to start early: its minutes stand muted, at Off.
       const bool live = i != LEAD || draft_.before[0];
       if (i == LEAD) {
         const int lead = draft_.before[0] ? draft_.lead : 0;
         ui::set_text(act_value_[i], lead ? tessera::format(plugin_->text("minutes"), lead) : plugin_->text("off"));
+      } else if (i == SOUND) {
+        ui::set_text(act_value_[i], tone_word(draft_.sound));
       } else {
         const char *entity = field(i);
         ui::set_text(act_value_[i], entity[0] ? plugin_->target_name(entity) : plugin_->text("none"));
@@ -845,9 +866,14 @@ class AlarmsCard : public tessera::Card {
       show_edit();
       return;
     }
-    for (int i = 0; i < ACTS; ++i) {
+    for (int i = 0; i < acts_; ++i) {
       if (p.y < act_y_[i] || p.y >= act_y_[i] + act_h_) continue;
-      if (i == LEAD) {
+      if (i == SOUND) {
+        if (p.x < act_x_) return;
+        const int step = p.x < (act_x_ + width_) / 2 ? -1 : 1;
+        draft_.sound = static_cast<uint8_t>((draft_.sound + step + TONES + 1) % (TONES + 1));
+        plugin_->preview_tone(draft_.sound);   // hear what was chosen
+      } else if (i == LEAD) {
         if (!draft_.before[0]) return;
         const int right = width_ - act_h_, minus = right - value_w_ - act_h_;
         if (p.x >= right - gap_) draft_.lead = std::min(MAX_LEAD, (draft_.lead / LEAD_STEP + 1) * LEAD_STEP);
@@ -950,7 +976,7 @@ class AlarmsCard : public tessera::Card {
   int edit_count_ = 0;
 
   // Its actions.
-  int act_h_ = 0, act_x_ = 0, act_y_[ACTS]{}, done_y_ = 0;
+  int act_h_ = 0, act_x_ = 0, act_y_[ACTS]{}, done_y_ = 0, acts_ = SOUND;
   lv_obj_t *act_head_{}, *act_word_[ACTS]{}, *act_value_[ACTS]{}, *act_l_[ACTS]{}, *act_l_icon_[ACTS]{}, *act_r_[ACTS]{},
       *act_r_icon_[ACTS]{}, *done_{}, *done_word_{};
   lv_obj_t *act_parts_[32]{};
@@ -1079,10 +1105,10 @@ Alarm Rise::alarm(int slot) const {
   if (slot < 0 || slot >= slot_count_ || !slots_[slot]) return a;
   const std::string &line = slots_[slot]->state;
   if (line.empty()) return a;
-  std::string part[10];
+  std::string part[11];
   int n = 0;
   size_t start = 0;
-  while (n < 10) {
+  while (n < 11) {
     const size_t bar = line.find('|', start);
     part[n++] = line.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
     if (bar == std::string::npos) break;
@@ -1102,6 +1128,7 @@ Alarm Rise::alarm(int slot) const {
   if (n > 7) a.lead = std::max(0, std::min(MAX_LEAD, atoi(part[7].c_str())));   // 0.1.x lines have none: 0
   if (n > 8) expand(a.before, sizeof(a.before), part[8]);
   if (n > 9) expand(a.after, sizeof(a.after), part[9]);
+  if (n > 10) a.sound = std::max(0, std::min(TONES, atoi(part[10].c_str())));   // 0.5.0 and older: no tone
   // The name it shows: its At ring action's, else its Before's, else its On stop's, as the tile's options name them.
   for (const char *entity : {a.target, a.before, a.after}) {
     if (!entity[0]) continue;
@@ -1120,8 +1147,11 @@ static int line_of(const Alarm &a, char *line, size_t size) {
   shorten(helper, sizeof(helper), a.helper);
   shorten(before, sizeof(before), a.before);
   shorten(after, sizeof(after), a.after);
-  return snprintf(line, size, "%d|%02d%02d|%d|%d|%s||%s|%d|%s|%s", a.on ? 1 : 0, a.hour, a.minute, a.days, a.snooze, ring,
-                  helper, a.before[0] ? a.lead : 0, before, after);
+  // The tone only when it has one: a line without stays as 0.5.0 wrote it.
+  char sound[4] = "";
+  if (a.sound) snprintf(sound, sizeof(sound), "|%d", a.sound);
+  return snprintf(line, size, "%d|%02d%02d|%d|%d|%s||%s|%d|%s|%s%s", a.on ? 1 : 0, a.hour, a.minute, a.days, a.snooze,
+                  ring, helper, a.before[0] ? a.lead : 0, before, after, sound);
 }
 
 bool Rise::fits(const Alarm &a) const {
@@ -1249,9 +1279,11 @@ void Rise::on_interval(uint32_t now_ms) {
   if (ring_ == Ring::RINGING) {
     // Counted on millis(), so a clock that is set or corrected while it rings changes nothing.
     if (now_ms - rang_ms_ >= RING_SECONDS * 1000u) stop();
+    else sound_interval();
     // Closed by a person: it comes back after a minute. Closed by standby: it waits for a touch to wake the screen
     // (on_standby), so the popup and standby never wake and dim the glass in turn for the whole hour.
-    else if (!dimmed_ && !tessera::popup_shown(this) && now_ms - popup_ms_ >= POPUP_AGAIN * 1000u) show_popup(now);
+    if (ring_ == Ring::RINGING && !dimmed_ && !tessera::popup_shown(this) && now_ms - popup_ms_ >= POPUP_AGAIN * 1000u)
+      show_popup(now);
   }
   if (late_check_) {
     late_check_ = false;
@@ -1355,6 +1387,8 @@ void Rise::fire(uint32_t now) {
   if (was == Ring::SNOOZED) helper_off(a.helper);
   if (was == Ring::LEADING) turn_off_once();   // it rang: a once-alarm is done
   start_target(a.target);
+  quieted_ = false;
+  sound_start(a.sound);   // the tone, after a snooze from its first step again
   remember();
   show_popup(now);
   tessera::refresh();
@@ -1427,6 +1461,7 @@ void Rise::end_target(const char *entity) {
 // its At ring action stop; then, with the status idle, its On stop action starts.
 void Rise::stop() {
   if (ring_ == Ring::IDLE) return;
+  sound_end();
   const Alarm &a = known_->ringing;
   if (before_ran_) end_target(a.before);
   if (ring_ == Ring::RINGING) end_target(a.target);   // snoozed: it stopped at the snooze
@@ -1451,6 +1486,7 @@ void Rise::stop() {
 
 void Rise::snooze() {
   if (ring_ != Ring::RINGING) return;
+  sound_end();   // a touch beside Stop comes here too (0.4.0); it starts again when the snooze ends
   const Alarm &a = known_->ringing;
   end_target(a.target);   // the Before action runs on
   if (a.helper[0]) tessera::action("input_boolean.turn_on", a.helper);
@@ -1522,6 +1558,8 @@ void Rise::resume(uint32_t now) {
       rang_at_ = k.at;
       rang_ms_ = now_ms_ - (now - k.at) * 1000u;
       publish("ringing");
+      quieted_ = false;
+      sound_start(a.sound);   // the volume is not kept: from its first step again
       show_popup(now);
       break;
     default:              // snoozed: on_interval rings it when the snooze ends, at once if it has
@@ -1569,6 +1607,77 @@ void Rise::show_popup(uint32_t) {
 void Rise::publish(const char *status) {
   if (status_ && status_->state != status) status_->publish_state(status);
 }
+
+// ---- The alarm tones ----
+
+// The ringing alarm's tone starts, looping (loop()), with the speaker raised to the first step. Nothing on a screen
+// without the part, or for an alarm without a tone.
+void Rise::sound_start(int tone) {
+  if (!has_sound_ || tone < 1 || tone > TONES) return;
+  tone_ = static_cast<uint8_t>(tone);
+  step_ = 0;
+  sound_ms_ = now_ms_;
+  tessera::audio::raise_volume(this, VOLUME_FIRST);
+#ifdef USE_SPEAKER
+  sounds_.stop();
+  sounds_.add(tones_[tone - 1], TONE_SPAN_MS[tone - 1]);   // the tone, then its gap
+#endif
+}
+
+// Every way out of a ring comes here first: Stop, Snooze (a touch too), the hour running out, another alarm taking over,
+// an update. Restoring a volume that was never raised changes nothing, so this is safe to call at any time.
+void Rise::sound_end() {
+  if (!tone_) return;
+  tone_ = 0;
+#ifdef USE_SPEAKER
+  sounds_.stop();
+#endif
+  tessera::audio::restore_volume(this);
+}
+
+// Each second while it rings, on millis(): the volume's next step, quiet after QUIET_SECONDS of ringing, and a tone for an
+// alarm without one whose At ring action is still waiting to reach Home Assistant.
+void Rise::sound_interval() {
+  if (!has_sound_) return;
+  const Alarm &a = known_->ringing;
+  if (tone_) {
+    if (now_ms_ - rang_ms_ >= QUIET_SECONDS * 1000u) {
+      sound_end();
+      quieted_ = true;
+      return;
+    }
+    const uint32_t steps = (now_ms_ - sound_ms_) / (STEP_SECONDS * 1000u);
+    const float top = (VOLUME_TOP - VOLUME_FIRST) / VOLUME_STEP;
+    if (steps > step_ && step_ < top) {
+      step_ = static_cast<uint8_t>(std::min<uint32_t>(steps, static_cast<uint32_t>(top + 0.5f)));
+      tessera::audio::raise_volume(this, std::min(VOLUME_TOP, VOLUME_FIRST + VOLUME_STEP * step_));
+    }
+    return;
+  }
+  if (quieted_ || a.sound || !a.target[0] || now_ms_ - rang_ms_ < FALLBACK_SECONDS * 1000u) return;
+  for (auto &queued : known_->start) {
+    if (queued[0] && !strcmp(queued, a.target)) {   // not sent yet: Home Assistant is away
+      sound_start(1);
+      return;
+    }
+  }
+}
+
+void Rise::preview_tone(int tone) {
+  if (!has_sound_ || tone_ || tone < 1 || tone > TONES) return;
+#ifdef USE_SPEAKER
+  sounds_.play(tones_[tone - 1]);
+#endif
+}
+
+#ifdef USE_SPEAKER
+// The tone plays again each time it ends, followed by its gap; a sound the speaker dropped (a microphone that listens
+// on a board whose speaker shares its bus) starts again the same way. A preview plays once (tone_ is 0 then).
+void Rise::loop() {
+  sounds_.loop();
+  if (tone_ && !sounds_.playing()) sounds_.add(tones_[tone_ - 1], TONE_SPAN_MS[tone_ - 1]);
+}
+#endif
 
 // ---- What the tiles offer ----
 

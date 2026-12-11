@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+- On a screen with a speaker, an alarm can ring with a tone of its own (**Beeps**, **Chime** or **Gentle**): choose
+  it under the alarm's actions. It gets louder over a minute or so, goes quiet after 15 minutes and stops with Snooze
+  and Stop, and it rings even when Home Assistant is away. An alarm with no tone plays Beeps when its At ring action
+  can't reach Home Assistant. Screens without a speaker are unchanged.
+- **Needs Tessera's firmware from 2026-12-11 (plugin API 0.29) or newer**: update the screen first.
+
 ## 0.5.0
 - The plugin is now called **Rise** (id `rise`), as it wakes you at any hour and sits beside Tessera's clocks
   without being one. Alarms, settings and Home Assistant entities are unchanged.

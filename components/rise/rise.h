@@ -8,6 +8,9 @@
 #include "esphome/components/text/text.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/smart_display/plugin_api.h"
+// The alarm tones need a speaker: the part parts/sound.yaml hands it over on a screen that has one. Without one this
+// header is empty, and the plugin is the same as without the part.
+#include "esphome/components/smart_display/plugin_sound.h"
 
 namespace esphome::rise {
 
@@ -16,8 +19,10 @@ static constexpr int MAX_TARGETS = 6;  // the tile's options action_1 .. action_
 static constexpr int MIN_SNOOZE = 1, MAX_SNOOZE = 60, DEFAULT_SNOOZE = 9;
 static constexpr int MAX_LEAD = 90, LEAD_STEP = 5;   // the Before action: minutes before the alarm it starts
 static constexpr uint8_t EVERY_DAY = 0x7F, WEEKDAYS = 0x3E, WEEKENDS = 0x41;
+static constexpr int TONES = 3;       // the tones of sounds/ (__init__.py, tools/make_tones.py); 0 is no tone
 
-// One alarm, as a slot of plugin.yaml keeps it: "on|HHMM|days|snooze|ring|name|helper|lead|before|after" (0.2.0).
+// One alarm, as a slot of plugin.yaml keeps it: "on|HHMM|days|snooze|ring|name|helper|lead|before|after|sound" (0.2.0;
+// sound since 0.6.0, written only when the alarm has a tone).
 // 0.1.x lines end after helper and have no Before or On stop action. The actions and the helper are written with a
 // short domain ("a:", "s:", "h:") so four of them fit in 255 characters; both forms are read. The name is no longer
 // written: it comes from the tile's options (an old line's name is kept until then).
@@ -33,6 +38,7 @@ struct Alarm {
   uint8_t lead = 0;               // the Before action starts this many minutes before it rings (0: no Before phase)
   char before[64] = "";           // Before: starts `lead` minutes early and runs on through the ring
   char after[64] = "";            // On stop: starts when the alarm ends (Stop, or the hour it rings for runs out)
+  uint8_t sound = 0;              // its tone on the screen's speaker, 1 .. TONES; 0 none (older lines: none)
 };
 
 // An automation, script or helper the person offered to the alarms in the tile's inspector.
@@ -75,7 +81,20 @@ class Rise : public Component, public tessera::Plugin {
   void on_interval(uint32_t now_ms) override;
   void on_standby(bool dark) override;
   void on_alert() override { quiet_close_ = true; }
-  void before_update() override { quiet_close_ = true; }
+  void before_update() override {
+    quiet_close_ = true;
+    sound_end();   // Tessera puts the volume back for an update too
+  }
+#ifdef USE_SPEAKER
+  void loop() override;   // hands the speaker the tone that plays (plugin_sound.h): never waits
+  void set_speaker(speaker::Speaker *speaker) {
+    sounds_.set_speaker(speaker);
+    has_sound_ = true;
+  }
+  void set_tone(int number, tessera::Sound sound) {
+    if (number >= 1 && number <= TONES) tones_[number - 1] = sound;
+  }
+#endif
   bool settings(tessera::SettingsPage &page) override;
 
   void add_slot(text::Text *slot) {
@@ -105,6 +124,10 @@ class Rise : public Component, public tessera::Plugin {
   const Alarm &ringing() const { return known_->ringing; }
   uint32_t snooze_until() const { return snooze_until_; }
   uint32_t ring_at() const { return ring_at_; }   // while LEADING: when it rings
+
+  // ---- The alarm tones (the part sound, on a screen with a speaker) ----
+  bool has_sound() const { return has_sound_; }
+  void preview_tone(int tone);   // the editor: plays a tone once, at the screen's volume; never while one rings
 
   // ---- What the tiles were given: the targets and the snooze helper of their options ----
   void learn_target(int index, const char *entity, const char *name);
@@ -142,6 +165,9 @@ class Rise : public Component, public tessera::Plugin {
   void turn_off_once();
   void show_popup(uint32_t now);
   void publish(const char *status);
+  void sound_start(int tone);   // the ringing alarm's tone, looping, at the first step of its volume
+  void sound_end();             // the tone stops and the screen's own volume comes back: every way out of a ring
+  void sound_interval();        // each second while it rings: the volume's next step, quiet after a while, the fallback
   tessera::BarItem bar() const;
 
   text::Text *slots_[MAX_ALARMS]{};
@@ -166,6 +192,15 @@ class Rise : public Component, public tessera::Plugin {
   bool quiet_close_ = false;   // standby, an alert or an update is closing the popup now: not a touch (to the next interval)
   bool dimmed_ = false;   // the screen is in standby: the popup waits for a touch instead of waking it again
   bool before_ran_ = false;   // the ringing alarm's Before action was started (Stop stops it)
+  bool has_sound_ = false;    // the part sound gave the plugin a speaker
+  uint8_t tone_ = 0;          // the tone that rings now (1 .. TONES); 0 none
+  uint8_t step_ = 0;          // how many times its volume went up
+  bool quieted_ = false;      // this ring's tone went quiet (QUIET_SECONDS): it does not start again until the next ring
+  uint32_t sound_ms_ = 0;     // millis() the tone started: its volume steps count from it
+#ifdef USE_SPEAKER
+  tessera::Sound tones_[TONES];
+  tessera::SoundPlayer sounds_;
+#endif
 #ifdef USE_HOST
   void sample();          // the bench only: alarms to show in its pictures
   bool sampled_ = false;

@@ -4,9 +4,9 @@
 # (Before it rings, At ring, On stop), each an automation, a script or a helper the person offered in the tile's
 # inspector (docs/MANIFEST.md has every field).
 id: rise
-version: 0.5.0
-# 0.12 a card's on_tap, 0.15 options of kind entity, 0.18 the popup.
-api: "0.18"
+version: 0.6.0
+# 0.12 a card's on_tap, 0.15 options of kind entity, 0.18 the popup, 0.29 a sound louder than the screen.
+api: "0.29"
 icon: alarm
 maintainer: joekeslar
 license: MIT
@@ -16,6 +16,11 @@ requires:
   esphome: 2026.6.2
 boards: any
 flash_kb: 28
+
+# The alarm tones: built only on a screen with a speaker (three short tones, about 42 KB of flash with their code).
+parts:
+  - { id: sound, file: parts/sound.yaml, label: part_sound, hint: part_sound_hint, features: [speaker], flash_kb: 48,
+      default: true }
 
 permissions:
   # Before, At ring, On stop: trigger an automation, run a script or turn a helper on. Stop and snooze: stop the

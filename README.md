@@ -35,6 +35,9 @@ minutes.
   - **At ring**: starts when the alarm rings. Music, an announcement.
   - **On stop**: starts when you stop the alarm. All the lights on, the coffee machine, the morning news.
 
+  - **Sound** (on a screen with a speaker): the alarm's tone, **Beeps**, **Chime** or **Gentle**, or **None**. Each
+    tap plays the tone you chose. A new alarm starts with Beeps. See "Sound on the screen's speaker" below.
+
   Any of them can be **None**. Tap **Done** to go back to the alarm.
 - **When it rings** the popup shows the time now in large digits, the alarm's name and time above them ("Wake up ·
   5:00 AM"), and **Snooze** and **Stop**; the tile shows the same two keys. **A touch anywhere else snoozes**: on the
@@ -55,6 +58,26 @@ minutes.
   due an hour or more before the screen came back ends quietly, without its On stop action.
 - **The top bar** can show the next alarm (within a day), the alarm that rings, or when a snoozed alarm rings again:
   add **Next alarm** under **From plugins** when you edit a top bar.
+
+## Sound on the screen's speaker
+
+On a screen with a speaker (the ESP32-P4 screens, the SenseCAP Indicator), Rise adds the **Alarm sound** part, on to
+start with. Each alarm then has a **Sound** under its actions, and rings with its tone on the screen itself, with no
+Home Assistant needed:
+
+- The tone starts with the ring and repeats. The volume starts at 40 % and goes up by 10 % every 15 seconds to 90 %
+  (never quieter than the screen's own volume). When the alarm stops or is snoozed, the screen's volume comes back.
+  After a snooze it starts quiet again.
+- It goes quiet after 15 minutes of ringing; the alarm itself rings on (popup, tile) until you stop it or the hour
+  runs out.
+- An alarm with **None** as its sound still rings out loud when its At ring action can't reach Home Assistant: after
+  30 seconds it plays Beeps.
+- A muted screen stays silent. The volume is not kept across a restart: an alarm that rings on after one starts quiet
+  again.
+- Screens without a speaker don't get the part and work exactly as before; an alarm keeps its sound if you edit it
+  there.
+
+The sound needs Tessera's firmware from 2026-12-11 (plugin API 0.29) or newer.
 
 ## What each action does, and when
 
@@ -164,4 +187,5 @@ The screen adds these entities to its device:
 - If another alarm rings while one is still running, the first one ends (its On stop action starts) and the new one
   takes over.
 - Tried on: a real Waveshare 7-inch (ESP32-S3-Touch-LCD-7B), and the bench pictures of the CYD, the Guition 4-inch
-  square, the Waveshare 4.3-inch portrait and the 10-inch JC8012P4A1.
+  square, the Waveshare 4.3-inch portrait and the 10-inch JC8012P4A1. The sound is not yet tried on a screen with a
+  speaker (the bench has none).
